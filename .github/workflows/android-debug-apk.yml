@@ -6,9 +6,6 @@ on:
   push:
     branches:
       - "**"
-  pull_request:
-    branches:
-      - "**"
 
 permissions:
   contents: read
@@ -28,53 +25,46 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set Up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Set Up Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Check Android Project
         run: |
           if [ ! -f "./gradlew" ]; then
-            echo "ERROR: Gradle wrapper not found in repository root."
+            echo "ERROR: gradlew not found."
             exit 1
           fi
 
           if [ ! -f "./settings.gradle" ] && [ ! -f "./settings.gradle.kts" ]; then
-            echo "ERROR: Android Gradle settings file not found."
+            echo "ERROR: Gradle settings file not found."
             exit 1
           fi
 
-          if [ ! -d "./app" ]; then
-            echo "ERROR: Android app module folder not found."
-            exit 1
-          fi
-
-      - name: Grant Gradle Permissions
-        run: chmod +x ./gradlew
+          chmod +x ./gradlew
 
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
-      - name: Verify APK
+      - name: Find Generated APK
+        id: apk
         run: |
-          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          APK=$(find . -type f \
+            -path "*/build/outputs/apk/debug/*.apk" \
+            -print -quit)
 
-          if [ ! -f "$APK_PATH" ]; then
-            echo "ERROR: APK was not generated."
-            echo "Available APK files:"
-            find . -type f -name "*.apk"
+          if [ -z "$APK" ]; then
+            echo "ERROR: No Debug APK found."
             exit 1
           fi
 
-          echo "APK successfully generated:"
-          ls -lh "$APK_PATH"
+          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
+          echo "APK successfully generated: $APK"
+          ls -lh "$APK"
 
-      - name: Upload Debug APK
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Android-Debug-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: ${{ env.APK_PATH }}
           if-no-files-found: error
           retention-days: 14
